@@ -58,7 +58,7 @@ struct MappingParameters
   double obstacles_inflation_;
   string frame_id_;
   int pose_type_;
-
+  double map_offset_x, map_offset_y, map_offset_z;
   /* camera parameters */
   double cx_, cy_, fx_, fy_;
 
@@ -100,8 +100,8 @@ struct MappingData
 
   // camera position and pose data
 
-  Eigen::Vector3d camera_pos_, last_camera_pos_;
-  Eigen::Matrix3d camera_r_m_, last_camera_r_m_;
+  Eigen::Vector3d camera_pos_, cloud_pos_, last_camera_pos_;
+  Eigen::Matrix3d camera_r_m_, cloud_r_m_, last_camera_r_m_;
   Eigen::Matrix4d cam2body_;
 
   // depth image data
@@ -208,7 +208,8 @@ private:
                          const geometry_msgs::msg::PoseStamped::ConstPtr &pose);
   void extrinsicCallback(const nav_msgs::msg::Odometry::ConstPtr &odom);
   void depthOdomCallback(const sensor_msgs::msg::Image::ConstPtr &img, const nav_msgs::msg::Odometry::ConstPtr &odom);
-  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstPtr &img);
+  void cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img);
+  void cloudBodyCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img);
   void odomCallback(const nav_msgs::msg::Odometry::SharedPtr odom);
 
   // update occupancy by raycasting
@@ -243,6 +244,7 @@ private:
   SynchronizerImageOdom sync_image_odom_;
 
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr indep_cloud_sub_;
+  rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr indep_cloud_body_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr indep_odom_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr extrinsic_sub_;
 

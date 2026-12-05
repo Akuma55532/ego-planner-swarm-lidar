@@ -241,7 +241,7 @@ namespace ego_planner
 
     init_pt_ = odom_pos_;
 
-    Eigen::Vector3d end_wp(msg->pose.position.x, msg->pose.position.y, 1.0);
+    Eigen::Vector3d end_wp(msg->pose.position.x, msg->pose.position.y, msg->pose.position.z);
 
     planNextWaypoint(end_wp);
   }
@@ -644,6 +644,22 @@ namespace ego_planner
     start_vel_ = odom_vel_;
     start_acc_.setZero();
 
+    if(planner_manager_->grid_map_->getInflateOccupancy(start_pt_)){//把起点移出障碍物
+      Eigen::Vector3d pos=start_pt_;
+      for(int j=-2; j<3; j++){
+      	for(int i=0; i<12; i++){
+          pos(0)=start_pt_(0)+0.2*cosf(M_PI*i/6);
+          pos(1)=start_pt_(1)+0.2*sinf(M_PI*i/6);
+          pos(2)=start_pt_(2)+0.2*j;
+          if(!planner_manager_->grid_map_->getInflateOccupancy(pos)){
+            start_pt_ = pos;
+            j=10;
+            break;
+          }
+        }
+      }
+    }
+
     bool flag_random_poly_init;
     if (timesOfConsecutiveStateCalls().first == 1)
       flag_random_poly_init = false;
@@ -672,6 +688,22 @@ namespace ego_planner
     start_pt_ = info->position_traj_.evaluateDeBoorT(t_cur);
     start_vel_ = info->velocity_traj_.evaluateDeBoorT(t_cur);
     start_acc_ = info->acceleration_traj_.evaluateDeBoorT(t_cur);
+
+    if(planner_manager_->grid_map_->getInflateOccupancy(start_pt_)){//把起点移出障碍物
+      Eigen::Vector3d pos=start_pt_;
+      for(int j=-2; j<3; j++){
+      	for(int i=0; i<12; i++){
+          pos(0)=start_pt_(0)+0.2*cosf(M_PI*i/6);
+          pos(1)=start_pt_(1)+0.2*sinf(M_PI*i/6);
+          pos(2)=start_pt_(2)+0.2*j;
+          if(!planner_manager_->grid_map_->getInflateOccupancy(pos)){
+            start_pt_ = pos;
+            j=10;
+            break;
+          }
+        }
+      }
+    }
 
     bool success = callReboundReplan(false, false);
 

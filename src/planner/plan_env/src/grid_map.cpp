@@ -13,6 +13,9 @@ void GridMap::initMap(rclcpp::Node::SharedPtr node)
   node_->declare_parameter("grid_map/map_size_x", -1.0);
   node_->declare_parameter("grid_map/map_size_y", -1.0);
   node_->declare_parameter("grid_map/map_size_z", -1.0);
+  node_->declare_parameter("grid_map/map_offset_x", 0.0);
+  node_->declare_parameter("grid_map/map_offset_y", 0.0);
+  node_->declare_parameter("grid_map/map_offset_z", 0.0);
   node_->declare_parameter("grid_map/local_update_range_x", -1.0);
   node_->declare_parameter("grid_map/local_update_range_y", -1.0);
   node_->declare_parameter("grid_map/local_update_range_z", -1.0);
@@ -50,6 +53,9 @@ void GridMap::initMap(rclcpp::Node::SharedPtr node)
   node_->get_parameter("grid_map/map_size_x", x_size);
   node_->get_parameter("grid_map/map_size_y", y_size);
   node_->get_parameter("grid_map/map_size_z", z_size);
+  node_->get_parameter("grid_map/map_offset_x", mp_.map_offset_x);
+  node_->get_parameter("grid_map/map_offset_y", mp_.map_offset_y);
+  node_->get_parameter("grid_map/map_offset_z", mp_.map_offset_z);
   node_->get_parameter("grid_map/local_update_range_x", mp_.local_update_range_(0));
   node_->get_parameter("grid_map/local_update_range_y", mp_.local_update_range_(1));
   node_->get_parameter("grid_map/local_update_range_z", mp_.local_update_range_(2));
@@ -167,7 +173,8 @@ void GridMap::initMap(rclcpp::Node::SharedPtr node)
   // 使用独立的里程计和点云订阅
   indep_cloud_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
       "grid_map/cloud", 10, std::bind(&GridMap::cloudCallback, this, std::placeholders::_1));
-
+  indep_cloud_body_sub_ = node_->create_subscription<sensor_msgs::msg::PointCloud2>(
+      "grid_map/cloud_body", 10, std::bind(&GridMap::cloudBodyCallback, this, std::placeholders::_1));
   indep_odom_sub_ = node_->create_subscription<nav_msgs::msg::Odometry>(
       "grid_map/odom", 10, std::bind(&GridMap::odomCallback, this, std::placeholders::_1));
 
@@ -799,11 +806,13 @@ void GridMap::odomCallback(const nav_msgs::msg::Odometry::SharedPtr odom)
   md_.camera_pos_(0) = odom->pose.pose.position.x;
   md_.camera_pos_(1) = odom->pose.pose.position.y;
   md_.camera_pos_(2) = odom->pose.pose.position.z;
-
+  md_.cloud_r_m_ = Eigen::Quaterniond(odom->pose.pose.orientation.w, odom->pose.pose.orientation.x,
+                                       odom->pose.pose.orientation.y, odom->pose.pose.orientation.z)
+                        .toRotationMatrix();
   md_.has_odom_ = true;
 }
 
-void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstPtr &img)
+void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img)
 {
 
   pcl::PointCloud<pcl::PointXYZ> latest_cloud;
@@ -845,6 +854,9 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstPtr &img)
   for (size_t i = 0; i < latest_cloud.points.size(); ++i)
   {
     pt = latest_cloud.points[i];
+    pt.x+=mp_.map_offset_x;
+    pt.y+=mp_.map_offset_y;
+    pt.z+=mp_.map_offset_z;
     p3d(0) = pt.x, p3d(1) = pt.y, p3d(2) = pt.z;
 
     /* point inside update range */
@@ -905,6 +917,120 @@ void GridMap::cloudCallback(const sensor_msgs::msg::PointCloud2::ConstPtr &img)
 
   // add virtual ceiling to limit flight height
   // 添加虚拟天花板控制飞行高度
+  if (mp_.virtual_ceil_height_ > -0.5) {
+    int ceil_id = floor((mp_.virtual_ceil_height_ - mp_.map_origin_(2)) * mp_.resolution_inv_) - 1;
+    for (int x = md_.local_bound_min_(0); x <= md_.local_bound_max_(0); ++x)
+      for (int y = md_.local_bound_min_(1); y <= md_.local_bound_max_(1); ++y) {
+        md_.occupancy_buffer_inflate_[toAddress(x, y, ceil_id)] = 1;
+      }
+  }
+}
+
+void GridMap::cloudBodyCallback(const sensor_msgs::msg::PointCloud2::ConstSharedPtr &img)
+{
+
+  pcl::PointCloud<pcl::PointXYZ> latest_cloud;
+  pcl::fromROSMsg(*img, latest_cloud);
+
+  md_.has_cloud_ = true;
+
+  if (!md_.has_odom_)
+  {
+    std::cout << "no odom!" << std::endl;
+    return;
+  }
+
+  if (latest_cloud.points.size() == 0)
+    return;
+
+  if (isnan(md_.camera_pos_(0)) || isnan(md_.camera_pos_(1)) || isnan(md_.camera_pos_(2)))
+    return;
+
+  this->resetBuffer(md_.camera_pos_ - mp_.local_update_range_,
+                    md_.camera_pos_ + mp_.local_update_range_);
+
+  pcl::PointXYZ pt;
+  Eigen::Vector3d p3d, p3d_inf;
+
+  int inf_step = ceil(mp_.obstacles_inflation_ / mp_.resolution_);
+  int inf_step_z = 1;
+
+  double max_x, max_y, max_z, min_x, min_y, min_z;
+
+  min_x = mp_.map_max_boundary_(0);
+  min_y = mp_.map_max_boundary_(1);
+  min_z = mp_.map_max_boundary_(2);
+
+  max_x = mp_.map_min_boundary_(0);
+  max_y = mp_.map_min_boundary_(1);
+  max_z = mp_.map_min_boundary_(2);
+
+  for (size_t i = 0; i < latest_cloud.points.size(); ++i)
+  {
+    md_.cloud_pos_(0)=latest_cloud.points[i].x;
+    md_.cloud_pos_(1)=latest_cloud.points[i].y;
+    md_.cloud_pos_(2)=latest_cloud.points[i].z;
+    md_.cloud_pos_ = md_.cloud_r_m_ * md_.cloud_pos_ + md_.camera_pos_;
+    pt.x=md_.cloud_pos_(0)+mp_.map_offset_x;
+    pt.y=md_.cloud_pos_(1)+mp_.map_offset_y;
+    pt.z=md_.cloud_pos_(2)+mp_.map_offset_z;
+    p3d(0) = pt.x, p3d(1) = pt.y, p3d(2) = pt.z;
+
+    /* point inside update range */
+    Eigen::Vector3d devi = p3d - md_.camera_pos_;
+    Eigen::Vector3i inf_pt;
+
+    if (fabs(devi(0)) < mp_.local_update_range_(0) && fabs(devi(1)) < mp_.local_update_range_(1) &&
+        fabs(devi(2)) < mp_.local_update_range_(2))
+    {
+
+      /* inflate the point */
+      for (int x = -inf_step; x <= inf_step; ++x)
+        for (int y = -inf_step; y <= inf_step; ++y)
+          for (int z = -inf_step_z; z <= inf_step_z; ++z)
+          {
+
+            p3d_inf(0) = pt.x + x * mp_.resolution_;
+            p3d_inf(1) = pt.y + y * mp_.resolution_;
+            p3d_inf(2) = pt.z + z * mp_.resolution_;
+
+            max_x = max(max_x, p3d_inf(0));
+            max_y = max(max_y, p3d_inf(1));
+            max_z = max(max_z, p3d_inf(2));
+
+            min_x = min(min_x, p3d_inf(0));
+            min_y = min(min_y, p3d_inf(1));
+            min_z = min(min_z, p3d_inf(2));
+
+            posToIndex(p3d_inf, inf_pt);
+
+            if (!isInMap(inf_pt))
+              continue;
+
+            int idx_inf = toAddress(inf_pt);
+
+            md_.occupancy_buffer_inflate_[idx_inf] = 1;
+          }
+    }
+  }
+
+  min_x = min(min_x, md_.camera_pos_(0));
+  min_y = min(min_y, md_.camera_pos_(1));
+  min_z = min(min_z, md_.camera_pos_(2));
+
+  max_x = max(max_x, md_.camera_pos_(0));
+  max_y = max(max_y, md_.camera_pos_(1));
+  max_z = max(max_z, md_.camera_pos_(2));
+
+  max_z = max(max_z, mp_.ground_height_);
+
+  posToIndex(Eigen::Vector3d(max_x, max_y, max_z), md_.local_bound_max_);
+  posToIndex(Eigen::Vector3d(min_x, min_y, min_z), md_.local_bound_min_);
+
+  boundIndex(md_.local_bound_min_);
+  boundIndex(md_.local_bound_max_);
+
+  // add virtual ceiling to limit flight height
   if (mp_.virtual_ceil_height_ > -0.5) {
     int ceil_id = floor((mp_.virtual_ceil_height_ - mp_.map_origin_(2)) * mp_.resolution_inv_) - 1;
     for (int x = md_.local_bound_min_(0); x <= md_.local_bound_max_(0); ++x)

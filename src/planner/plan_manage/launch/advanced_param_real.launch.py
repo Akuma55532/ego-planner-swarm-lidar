@@ -9,12 +9,16 @@ def generate_launch_description():
     map_size_x = LaunchConfiguration('map_size_x_', default=50.0)
     map_size_y = LaunchConfiguration('map_size_y_', default=50.0)
     map_size_z = LaunchConfiguration('map_size_z_', default=5.0)
+    map_offset_x = LaunchConfiguration('map_offset_x_', default=0.0)
+    map_offset_y = LaunchConfiguration('map_offset_y_', default=0.0)
+    map_offset_z = LaunchConfiguration('map_offset_z_', default=0.0)
     
     odometry_topic = LaunchConfiguration('odometry_topic', default='/odom_global_001')
     # 默认用配准点云建图；深度图与相机位姿映射到私有占位话题，避免误接。
     camera_pose_topic = LaunchConfiguration('camera_pose_topic', default='~/unused/camera_pose')
     depth_topic = LaunchConfiguration('depth_topic', default='~/unused/depth_image')
     cloud_topic = LaunchConfiguration('cloud_topic', default='/lio/cloud_world')
+    cloud_topic_body = LaunchConfiguration('cloud_topic_body', default='/cloud_body')
     
     cx = LaunchConfiguration('cx', default=321.04638671875)
     cy = LaunchConfiguration('cy', default=243.44969177246094)
@@ -53,10 +57,14 @@ def generate_launch_description():
     map_size_x_arg = DeclareLaunchArgument('map_size_x_', default_value=map_size_x, description='Map size along X')
     map_size_y_arg = DeclareLaunchArgument('map_size_y_', default_value=map_size_y, description='Map size along Y')
     map_size_z_arg = DeclareLaunchArgument('map_size_z_', default_value=map_size_z, description='Map size along Z')
+    map_offset_x_arg = DeclareLaunchArgument('map_offset_x_', default_value=map_offset_x, description='Map offset along X')
+    map_offset_y_arg = DeclareLaunchArgument('map_offset_y_', default_value=map_offset_y, description='Map offset along Y')
+    map_offset_z_arg = DeclareLaunchArgument('map_offset_z_', default_value=map_offset_z, description='Map offset along Z')
     odometry_topic_arg = DeclareLaunchArgument('odometry_topic', default_value=odometry_topic, description='Odometry topic')
     camera_pose_topic_arg = DeclareLaunchArgument('camera_pose_topic', default_value=camera_pose_topic, description='Camera pose topic')
     depth_topic_arg = DeclareLaunchArgument('depth_topic', default_value=depth_topic, description='Depth topic')
     cloud_topic_arg = DeclareLaunchArgument('cloud_topic', default_value=cloud_topic, description='Point cloud topic')
+    cloud_topic_body_arg = DeclareLaunchArgument('cloud_topic_body', default_value=cloud_topic_body, description='Point cloud body topic')
     cx_arg = DeclareLaunchArgument('cx', default_value=cx, description='Camera intrinsic cx')
     cy_arg = DeclareLaunchArgument('cy', default_value=cy, description='Camera intrinsic cy')
     fx_arg = DeclareLaunchArgument('fx', default_value=fx, description='Camera intrinsic fx')
@@ -98,7 +106,7 @@ def generate_launch_description():
             ('planning/bspline', ['drone_', drone_id, '_planning/bspline']),
             ('planning/data_display', ['drone_', drone_id, '_planning/data_display']),
             ('planning/broadcast_bspline_from_planner', '/broadcast_bspline'),
-            ('planning/broadcast_bspline_to_planner', '/broadcast_bspline'),
+            ('planning/broadcast_bspline_to_planner', '/broadcast_bspline2'),
             
             ('goal_point', ['drone_', drone_id, '_plan_vis/goal_point']),
             ('global_list', ['drone_', drone_id, '_plan_vis/global_list']),
@@ -109,6 +117,7 @@ def generate_launch_description():
             # 建图与规划共用同一路里程计；机载传感器话题不拼接无人机编号。
             ('grid_map/odom', odometry_topic),
             ('grid_map/cloud', cloud_topic),
+            ('grid_map/cloud_body', cloud_topic_body),
             ('grid_map/pose', camera_pose_topic),
             ('grid_map/depth', depth_topic),
             ('grid_map/occupancy_inflate', ['drone_', drone_id, '_grid/grid_map/occupancy_inflate'])
@@ -144,6 +153,9 @@ def generate_launch_description():
             {'grid_map/map_size_x': map_size_x},
             {'grid_map/map_size_y': map_size_y},
             {'grid_map/map_size_z': map_size_z},
+            {'grid_map/map_offset_x': map_offset_x},
+            {'grid_map/map_offset_y': map_offset_y},
+            {'grid_map/map_offset_z': map_offset_z},
             {'grid_map/local_update_range_x': 5.5},
             {'grid_map/local_update_range_y': 5.5},
             {'grid_map/local_update_range_z': 4.5},
@@ -215,10 +227,14 @@ def generate_launch_description():
     ld.add_action(map_size_x_arg)
     ld.add_action(map_size_y_arg)
     ld.add_action(map_size_z_arg)
+    ld.add_action(map_offset_x_arg)
+    ld.add_action(map_offset_y_arg)
+    ld.add_action(map_offset_z_arg)
     ld.add_action(odometry_topic_arg)
     ld.add_action(camera_pose_topic_arg)
     ld.add_action(depth_topic_arg)
     ld.add_action(cloud_topic_arg)
+    ld.add_action(cloud_topic_body_arg)
     ld.add_action(cx_arg)
     ld.add_action(cy_arg)
     ld.add_action(fx_arg)
