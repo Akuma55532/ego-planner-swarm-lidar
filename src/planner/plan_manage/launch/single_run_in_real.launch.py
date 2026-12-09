@@ -13,7 +13,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     launch_dir = os.path.join(get_package_share_directory('ego_planner'), 'launch')
     defaults = {
-        'drone_id': '2',
+        'drone_id': '0',
         # 沿用机载全局里程计，仅点云来自 Super-LIO；话题可在启动时覆盖。
         'odom_topic': '/odom_global_001',
         'cloud_topic': '/lio/cloud_world',
@@ -21,13 +21,13 @@ def generate_launch_description():
         'pos_cmd_topic': '/planning/pos_cmd',
         'map_size_x': '50.0',
         'map_size_y': '50.0',
-        'map_size_z': '2.0',
+        'map_size_z': '3.0',
         'map_offset_x': '0.0',
         'map_offset_y': '0.0',
         'map_offset_z': '0.0',
         'obj_num': '10',
         'use_rviz': 'false',
-        'next_drone_ip': '',
+        'next_drone_ip': '192.168.0.208',
         'local_ip': '192.168.0.207',
         'multicast_ip': '224.0.0.255',
         'udp_port': '8091',
